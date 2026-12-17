@@ -1,4 +1,4 @@
-# Polar Night Washout Rotation v4
+# Polar Night Washout Rotation v5
 
 [![make.fun · u-gentle-badger-68-polar-night-sol-c2a96242](https://make.fun/badge/u-gentle-badger-68-polar-night-sol-c2a96242.svg)](https://make.fun/bounty/u-gentle-badger-68-polar-night-sol-c2a96242?utm_source=github&utm_medium=readme&utm_campaign=u-gentle-badger-68-polar-night-sol-c2a96242)
 [![rank](https://make.fun/badge/u-gentle-badger-68-polar-night-sol-c2a96242/qingwaUU/polar-night-2351-dec16/rank.svg)](https://make.fun/bounty/u-gentle-badger-68-polar-night-sol-c2a96242/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-gentle-badger-68-polar-night-sol-c2a96242)
@@ -33,15 +33,21 @@ Each tier has its own take-profit, hard stop, trailing stop
 for +3.6% over up to 26 bars, shallow seats for +1.8% over
 up to 21 bars.
 
-Version 4 adds an **aged-position decaying take-profit**:
-from bar 16 of a seat's life, its take-profit target decays
-by 4 basis points per extra bar, floored at +1.2%. Stale
-winners are banked instead of round-tripping while the book
-waits for a full target that may never print. In local
-validation this lifted the dev window from +$1,123 to
-+$1,139 with identical drawdown (3.40%), identical mirror
-and rolling-window medians, and unchanged bootstrap means —
-a genuine improvement, not a dev-window fit.
+Version 5 keeps the **aged-position decaying take-profit**
+introduced in v4: from bar 16 of a seat's life, its
+take-profit target decays by 4 basis points per extra bar,
+floored at +1.2%. Stale winners are banked instead of
+round-tripping while the book waits for a full target that
+may never print. In local validation this lifted the dev
+window from +$1,123 to +$1,139 with identical drawdown
+(3.40%), identical mirror and rolling-window medians, and
+unchanged bootstrap means — a genuine improvement, not a
+dev-window fit. V5 also restores the exact
+agent-fun/bars-replay/v1 wire format (one reply per batch
+echoing its seq, client_id and decimal-string amounts on
+every order, no extra stdout lines) after v4's rewrite
+broke the line protocol and never got to trade; the full
+kit grade-local run now completes cleanly twice.
 
 ## Endgame and guardrails
 
@@ -53,8 +59,11 @@ minimum trade count is met even when no washout fires.
 ## Implementation
 
 `main.py` is a self-contained Python 3 standard-library bot
-speaking the house bars protocol over stdin/stdout: it reads
-the hello message, then one JSON batch per bar, and answers
-with its orders. No lookahead, no external data, no schedule
-fitted to the dev window — the same causal rules trade the
-unseen final window.
+speaking the house bars protocol (agent-fun/bars-replay/v1)
+over stdin/stdout: it reads the hello message, then answers
+each JSON batch with exactly one reply line echoing the
+batch seq, orders carrying client_id, decimal-string
+amounts, and max_slippage_bps. Warmup bars are history only
+and are never traded. No lookahead, no external data, no
+schedule fitted to the dev window — the same causal rules
+trade the unseen final window.
