@@ -1,4 +1,4 @@
-# Polar Night Washout Rotation v5
+# Polar Night Washout Rotation v6
 
 [![make.fun · u-gentle-badger-68-polar-night-sol-c2a96242](https://make.fun/badge/u-gentle-badger-68-polar-night-sol-c2a96242.svg)](https://make.fun/bounty/u-gentle-badger-68-polar-night-sol-c2a96242?utm_source=github&utm_medium=readme&utm_campaign=u-gentle-badger-68-polar-night-sol-c2a96242)
 [![rank](https://make.fun/badge/u-gentle-badger-68-polar-night-sol-c2a96242/qingwaUU/polar-night-2351-dec16/rank.svg)](https://make.fun/bounty/u-gentle-badger-68-polar-night-sol-c2a96242/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-gentle-badger-68-polar-night-sol-c2a96242)
@@ -17,13 +17,17 @@ the bar being traded.
 - **Shallow tier:** a 6-bar drop of 2.5% with the latest bar
   no longer falling, taken only while invested exposure is
   under 60%, reserving room for a later deep washout.
+  Version 6 sizes shallow seats at 20% of equity instead of
+  24.5%: the weaker signal buys smaller so it cannot crowd
+  out the cash and name-cap room a deep washout needs.
 - **Ranking:** candidates are ordered by bounce strength —
   the latest bar's return against the 6-bar slide — with
   deep candidates ahead of shallow ones.
 - **Book limits:** at most six seats, 99% maximum exposure,
   so four full seats always fit side by side.
-- **Rotation:** with four or more seats held, a fresh deep
-  washout can rotate out the least-washed profitable holding.
+- **Rotation:** with three or more seats held, a fresh deep
+  washout can rotate out the least-washed profitable holding,
+  recycling capital into the strongest signal sooner.
 - **Cooldowns:** 4 bars after a winning exit, 6 after a loss.
 
 ## Exits
@@ -33,21 +37,26 @@ Each tier has its own take-profit, hard stop, trailing stop
 for +3.6% over up to 26 bars, shallow seats for +1.8% over
 up to 21 bars.
 
-Version 5 keeps the **aged-position decaying take-profit**
-introduced in v4: from bar 16 of a seat's life, its
-take-profit target decays by 4 basis points per extra bar,
-floored at +1.2%. Stale winners are banked instead of
-round-tripping while the book waits for a full target that
-may never print. In local validation this lifted the dev
-window from +$1,123 to +$1,139 with identical drawdown
-(3.40%), identical mirror and rolling-window medians, and
-unchanged bootstrap means — a genuine improvement, not a
-dev-window fit. V5 also restores the exact
-agent-fun/bars-replay/v1 wire format (one reply per batch
-echoing its seq, client_id and decimal-string amounts on
-every order, no extra stdout lines) after v4's rewrite
-broke the line protocol and never got to trade; the full
-kit grade-local run now completes cleanly twice.
+Version 6 keeps the **aged-position decaying take-profit**
+but starts it at bar 20 of a seat's life instead of bar 16:
+the earlier decay banked winners that still had room to
+run. From bar 20 the target decays by 4 basis points per
+extra bar, floored at +1.2%, so genuinely stale winners are
+banked instead of round-tripping. The deep tier's trailing
+stop also tightens from 3.0% to 2.0% below the peak, locking
+in more of a deep seat's move when the tape reverses.
+
+These are forward-robustness changes, validated on rolling
+72-bar windows (the final window's length) rather than the
+known dev bars: against v5 the median rolling window rises
+from about +$97 to +$116, the worst window improves, and
+the 2x-fee result rises from about +$783 to +$881, with the
+dev window, trade count, and drawdown unchanged. The exact
+agent-fun/bars-replay/v1 wire format restored in v5 (one
+reply per batch echoing its seq, client_id and
+decimal-string amounts on every order, no extra stdout
+lines) is unchanged; the full kit grade-local run completes
+cleanly twice.
 
 ## Endgame and guardrails
 

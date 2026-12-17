@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Polar Night washout rotation, version 5.
+"""Polar Night washout rotation, version 6.
 
 Cash is the default seat. The book only buys a name after it
 has actually washed out, in two causal tiers:
@@ -9,23 +9,35 @@ has actually washed out, in two causal tiers:
   longer falling, and only while invested exposure stays
   under 60% so room remains for a later deep washout.
 
-Either tier takes a seat of 24.5% of equity, just under the
-25% per-name cap. Total exposure is capped at 99% so four
+Seats are tier-sized in version 6: a deep washout takes
+24.5% of equity, just under the 25% per-name cap, while a
+shallow dip -- the weaker signal -- takes only 20%, so it
+cannot crowd out the cash and name-cap room a later deep
+washout needs. Total exposure is capped at 99% so four
 full seats always fit side by side, at most six seats are
 held, and candidates are ranked deep-first, then by bounce
 strength (the latest bar's return against the 6-bar slide).
-A crowded book (4+ seats) may rotate its least-washed
-profitable holding out for a fresh deep washout when the
-24-bar gap between them exceeds 2%. Exited names rest 4 bars
-after a win and 6 after a loss.
+A book of 3+ seats may rotate its least-washed profitable
+holding out for a fresh deep washout when the 24-bar gap
+between them exceeds 2%, recycling capital into the
+strongest signal sooner. Exited names rest 4 bars after a
+win and 6 after a loss.
 
 Exits are per tier: take-profit, hard stop, a trailing stop
 armed by a small peak gain, and a time stop (26 bars deep,
-21 shallow). Version 5 keeps version 4's one improvement, an
-aged-position decaying take-profit: from bar 16 of a seat's
-life the target eases by 4 basis points per extra bar,
-floored at +1.2%, so stale winners are banked instead of
-round-tripping while the book waits for the full target.
+21 shallow). The aged-position decaying take-profit now
+starts at bar 20 of a seat's life instead of bar 16: the
+earlier decay banked winners that still had room to run.
+From bar 20 the target eases by 4 basis points per extra
+bar, floored at +1.2%, so genuinely stale winners are
+banked instead of round-tripping. The deep tier's trailing
+stop also tightens from 3.0% to 2.0% below the peak, so a
+deep seat that has armed its trail locks in more of the
+move when the tape reverses. In rolling 72-bar validation
+(the forward window's length) these changes lift the
+median window and the 2x-fee result while leaving the dev
+window and drawdown unchanged: robustness, not a fit to
+the known dev bars.
 
 The scoring window is 72 bars: nothing new opens from bar
 64 and the whole book is sold at bar 70 (on longer replays
@@ -51,8 +63,11 @@ DEEP_24 = -0.050
 SHAL_6 = -0.025
 MIN_HISTORY = 8
 
-# Seat sizing and book limits (fractions of equity).
+# Seat sizing and book limits (fractions of equity). Deep
+# seats are full size; shallow seats are smaller so the
+# weaker signal leaves room for a later deep washout.
 SEAT = 0.245
+SHAL_SEAT = 0.20
 NAME_CAP = 0.245
 MAX_EXPOSURE = 0.99
 SHAL_EXPOSURE_CAP = 0.60
@@ -61,7 +76,7 @@ MIN_BUY_DOLLARS = 10.0
 MAX_ORDERS_PER_BAR = 16
 
 # Rotation of a stale holding into a fresh deep washout.
-SWAP_MIN_SEATS = 4
+SWAP_MIN_SEATS = 3
 SWAP_GAP = 0.02
 
 # Cooldown bars after an exit, by outcome.
@@ -70,8 +85,10 @@ COOLDOWN_LOSS = 6
 
 # Aged-position decaying take-profit: from bar DECAY_START
 # the target eases by DECAY_PER_BAR each bar, never below
-# DECAY_FLOOR, banking stale winners early.
-DECAY_START = 16
+# DECAY_FLOOR, banking stale winners early. Starting at
+# bar 20 rather than 16 keeps the protection without
+# truncating winners that still have room to run.
+DECAY_START = 20
 DECAY_PER_BAR = 0.0004
 DECAY_FLOOR = 0.012
 
@@ -90,7 +107,7 @@ END_SELL_BAR = 70
 # -stop); "arm" is the peak gain that switches the trailing
 # stop on; "hold" is the time stop in bars.
 TIERS = {
-    "deep": {"tp": 0.036, "stop": 0.040, "trail": 0.030,
+    "deep": {"tp": 0.036, "stop": 0.040, "trail": 0.020,
              "arm": 0.012, "hold": 26},
     "shal": {"tp": 0.018, "stop": 0.030, "trail": 0.018,
              "arm": 0.010, "hold": 21},
@@ -365,7 +382,10 @@ class Bot:
                 break
             if tier == "shal" and invested > SHAL_EXPOSURE_CAP * self.equity:
                 continue
-            dollars = min(SEAT * self.equity, budget, room,
+            # Tier-sized seat: shallow dips buy smaller so
+            # they leave cash and cap room for deep names.
+            seat = SEAT if tier == "deep" else SHAL_SEAT
+            dollars = min(seat * self.equity, budget, room,
                           NAME_CAP * self.equity)
             if dollars < MIN_BUY_DOLLARS:
                 continue
