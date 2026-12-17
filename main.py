@@ -17,6 +17,15 @@ before it can be bought again.  If the tape stays quiet for so
 long that the minimum-trade guardrail is at risk, a small probe
 buy in the most washed-out name keeps the count moving.
 
+The exposure cap is set so four full-size seats fit at once
+(4 x 24.5% = 98%): a tighter cap silently trims the fourth seat
+and leaves cash idle exactly when several names wash out
+together.  The scoring window is 72 bars, so the book also has
+an endgame: no fresh entries in its last 8 bars and everything
+is sold two bars before it ends, rather than opening a position
+that cannot finish its exit rules.  On a longer replay the
+endgame window simply passes and normal entries resume.
+
 Protocol: agent-fun/bars-replay/v1, NDJSON hello/batch/reply on
 stdin/stdout.  Deterministic, standard library only, no clock,
 no randomness, no network.
@@ -34,7 +43,7 @@ MIN_HISTORY = 8         # closes needed before any feature is trusted
 # Book shape.
 TIER_SIZE = 0.245       # fraction of equity per new position
 NAME_CAP = 0.245        # never hold more than this in one name
-EXPOSURE_CAP = 0.97     # never invest more than this in total
+EXPOSURE_CAP = 0.99     # never invest more than this in total
 SHALLOW_CEILING = 0.60  # shallow buys stop above this invested share
 MAX_POSITIONS = 6
 MIN_BUY_USD = 10.0
@@ -54,11 +63,19 @@ FLOOR_FROM_BAR = 34
 FLOOR_ORDER_TARGET = 12
 FLOOR_SIZE = 0.06
 
+# Endgame for a 72-bar scoring window (bars counted from the
+# first traded bar): stop opening positions at bar 64 and sell
+# the whole book at bar 70.  Bars past 71 trade normally again,
+# so a longer replay is not stuck in cash.
+END_NO_ENTRY_FROM = 64
+END_WINDOW_BARS = 72
+END_SELL_BAR = 70
+
 # Per-tier exit rules.  "stop" is a magnitude: exit below -stop.
 # "arm" is the peak gain that switches the trailing stop on.
 EXIT_RULES = {
     "deep": {"tp": 0.036, "stop": 0.040, "trail": 0.030,
-             "arm": 0.012, "hold": 24},
+             "arm": 0.012, "hold": 26},
     "shal": {"tp": 0.018, "stop": 0.030, "trail": 0.018,
              "arm": 0.010, "hold": 21},
 }
@@ -265,6 +282,17 @@ class Bot:
                 rest = COOLDOWN_WIN if gain > 0 else COOLDOWN_LOSS
                 self.rest_until[sym] = tbar + rest
 
+        # Endgame: two bars before a 72-bar window ends, sell
+        # whatever is left instead of carrying it into the final
+        # liquidation; the names rest briefly so the same reply
+        # cannot buy them straight back.
+        if tbar == END_SELL_BAR:
+            for sym in self._held():
+                if sym not in selling and sym in feats:
+                    self._sell(orders, sym)
+                    selling.add(sym)
+                    self.rest_until[sym] = tbar + COOLDOWN_WIN
+
         # Rotation: make room for a fresh deep washout by selling
         # the least-washed holding that is still in profit.
         held_open = [s for s in self._held() if s not in selling]
@@ -287,9 +315,12 @@ class Bot:
 
         # Entries.  Rank by bounce: how far the latest bar has
         # already turned up from the 6-bar slide, deep tier first.
+        # In the last bars of a 72-bar window no fresh position
+        # is opened: it could not finish its exit rules anyway.
+        endgame = END_NO_ENTRY_FROM <= tbar < END_WINDOW_BARS
         candidates = []
         for sym in self.symbols:
-            if (self.qty[sym] > 0 or sym in selling
+            if (endgame or self.qty[sym] > 0 or sym in selling
                     or tbar <= self.rest_until.get(sym, -1)
                     or sym not in feats):
                 continue
